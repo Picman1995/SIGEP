@@ -1,0 +1,26 @@
+server:
+  port: 8080
+  error:
+    include-message: never
+    whitelabel:
+      enabled: false
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/sigep
+    username: sigep
+    password: sigep
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: America/Asuncion
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+sigep:
+  jwt:
+    secret: sigep-hospital-jwt-secret-key-2026-uga-taller
+    expiration-ms: 43200000

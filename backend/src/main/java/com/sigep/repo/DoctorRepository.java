@@ -11,4 +11,5 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
     Optional<Doctor> findByLicenseNumberIgnoreCase(String licenseNumber);
     boolean existsByLicenseNumberIgnoreCase(String licenseNumber);
     long countByActiveTrue();
+    long countBySpecialtyId(Long specialtyId);
 }

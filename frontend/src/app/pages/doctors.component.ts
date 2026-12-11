@@ -3,7 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ApiService } from '../core/api.service';
 import { errorMessage } from '../core/api-error';
 import { AuthService } from '../core/auth.service';
-import { Doctor } from '../core/models';
+import { Doctor, Specialty } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
 @Component({
@@ -62,7 +62,14 @@ import { ToastService } from '../core/toast.service';
           </header>
           <div class="field-grid">
             <label class="field wide"><span>Nombre completo</span><input formControlName="fullName" /></label>
-            <label class="field"><span>Especialidad</span><input formControlName="specialty" /></label>
+            <label class="field"><span>Especialidad</span>
+              <select formControlName="specialtyId">
+                <option [ngValue]="null">Elegí una especialidad</option>
+                @for (item of specialtyChoices; track item.id) {
+                  <option [ngValue]="item.id">{{ item.name }}</option>
+                }
+              </select>
+            </label>
             <label class="field"><span>Matrícula</span><input formControlName="licenseNumber" /></label>
             <label class="field"><span>Teléfono</span><input formControlName="phone" /></label>
             <label class="check"><input type="checkbox" formControlName="active" /><span>Activo para recibir citas</span></label>
@@ -96,6 +103,7 @@ export class DoctorsComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
   rows: Doctor[] = [];
+  specialties: Specialty[] = [];
   open = false;
   selected: Doctor | null = null;
   pending: Doctor | null = null;
@@ -103,11 +111,16 @@ export class DoctorsComponent implements OnInit {
   formError = '';
   readonly form = this.fb.group({
     fullName: ['', Validators.required],
-    specialty: ['', Validators.required],
+    specialtyId: [null as number | null, Validators.required],
     licenseNumber: ['', Validators.required],
     phone: ['', Validators.required],
     active: [true]
   });
+
+  get specialtyChoices(): Specialty[] {
+    const selected = this.form.controls.specialtyId.value;
+    return this.specialties.filter((item) => item.active || item.id === selected);
+  }
 
   get canManage(): boolean {
     return this.auth.hasRole('ADMIN');
@@ -119,7 +132,7 @@ export class DoctorsComponent implements OnInit {
 
   openCreate(): void {
     this.selected = null;
-    this.form.reset({ fullName: '', specialty: '', licenseNumber: '', phone: '', active: true });
+    this.form.reset({ fullName: '', specialtyId: null, licenseNumber: '', phone: '', active: true });
     this.formError = '';
     this.open = true;
   }
@@ -128,7 +141,7 @@ export class DoctorsComponent implements OnInit {
     this.selected = doctor;
     this.form.reset({
       fullName: doctor.fullName,
-      specialty: doctor.specialty,
+      specialtyId: doctor.specialtyId,
       licenseNumber: doctor.licenseNumber,
       phone: doctor.phone,
       active: doctor.active
@@ -150,7 +163,7 @@ export class DoctorsComponent implements OnInit {
     const value = this.form.getRawValue();
     const body = {
       fullName: value.fullName ?? '',
-      specialty: value.specialty ?? '',
+      specialtyId: value.specialtyId ?? 0,
       licenseNumber: value.licenseNumber ?? '',
       phone: value.phone ?? '',
       active: !!value.active
@@ -195,5 +208,11 @@ export class DoctorsComponent implements OnInit {
       next: (rows) => this.rows = rows,
       error: (err) => this.toast.err(errorMessage(err, 'No se pudieron cargar los médicos'))
     });
+    if (this.canManage) {
+      this.api.specialties().subscribe({
+        next: (rows) => this.specialties = rows,
+        error: (err) => this.toast.err(errorMessage(err, 'No se pudieron cargar las especialidades'))
+      });
+    }
   }
 }

@@ -1,6 +1,7 @@
 package com.sigep.service;
 
 import com.sigep.domain.AppUser;
+import com.sigep.domain.AuditEvent;
 import com.sigep.domain.Appointment;
 import com.sigep.domain.AppointmentStatus;
 import com.sigep.domain.Doctor;
@@ -8,8 +9,10 @@ import com.sigep.domain.Patient;
 import com.sigep.domain.PatientStatus;
 import com.sigep.domain.QualityReview;
 import com.sigep.domain.Role;
+import com.sigep.domain.Specialty;
 import com.sigep.dto.ApiDtos.AppointmentRequest;
 import com.sigep.dto.ApiDtos.AppointmentResponse;
+import com.sigep.dto.ApiDtos.AuditResponse;
 import com.sigep.dto.ApiDtos.AuthResponse;
 import com.sigep.dto.ApiDtos.DashboardResponse;
 import com.sigep.dto.ApiDtos.DoctorRequest;
@@ -21,13 +24,17 @@ import com.sigep.dto.ApiDtos.PatientStatusRequest;
 import com.sigep.dto.ApiDtos.QualityRequest;
 import com.sigep.dto.ApiDtos.QualityResponse;
 import com.sigep.dto.ApiDtos.RegisterRequest;
+import com.sigep.dto.ApiDtos.SpecialtyRequest;
+import com.sigep.dto.ApiDtos.SpecialtyResponse;
 import com.sigep.dto.ApiDtos.UserResponse;
 import com.sigep.dto.ApiDtos.UserUpdateRequest;
 import com.sigep.repo.AppointmentRepository;
 import com.sigep.repo.AppUserRepository;
+import com.sigep.repo.AuditEventRepository;
 import com.sigep.repo.DoctorRepository;
 import com.sigep.repo.PatientRepository;
 import com.sigep.repo.QualityReviewRepository;
+import com.sigep.repo.SpecialtyRepository;
 import com.sigep.security.JwtService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -53,6 +60,9 @@ public class HospitalService {
     private final DoctorRepository doctors;
     private final AppointmentRepository appointments;
     private final QualityReviewRepository reviews;
+    private final SpecialtyRepository specialties;
+    private final AuditEventRepository auditEvents;
+    private final AuditRecorder auditRecorder;
     private final PasswordEncoder encoder;
     private final JwtService jwtService;
 
@@ -61,6 +71,9 @@ public class HospitalService {
                            DoctorRepository doctors,
                            AppointmentRepository appointments,
                            QualityReviewRepository reviews,
+                           SpecialtyRepository specialties,
+                           AuditEventRepository auditEvents,
+                           AuditRecorder auditRecorder,
                            PasswordEncoder encoder,
                            JwtService jwtService) {
         this.users = users;
@@ -68,6 +81,9 @@ public class HospitalService {
         this.doctors = doctors;
         this.appointments = appointments;
         this.reviews = reviews;
+        this.specialties = specialties;
+        this.auditEvents = auditEvents;
+        this.auditRecorder = auditRecorder;
         this.encoder = encoder;
         this.jwtService = jwtService;
     }
@@ -82,6 +98,7 @@ public class HospitalService {
         if (!user.isActive()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "La cuenta está desactivada");
         }
+        auditRecorder.record(user.getFullName(), "INGRESO", "Usuario", user.getId(), user.getUsername());
         return auth(user);
     }
 
@@ -105,7 +122,9 @@ public class HospitalService {
         user.setPassword(encoder.encode(request.password()));
         user.setRole(Role.USER);
         user.setActive(true);
-        return auth(users.save(user));
+        AppUser saved = users.save(user);
+        auditRecorder.record(saved.getFullName(), "ALTA", "Usuario", saved.getId(), saved.getFullName());
+        return auth(saved);
     }
 
     public UserResponse me() {
@@ -127,7 +146,9 @@ public class HospitalService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
         user.setRole(request.role());
         user.setActive(request.active());
-        return userResponse(users.save(user));
+        AppUser saved = users.save(user);
+        audit("MODIFICACION", "Usuario", saved.getId(), saved.getFullName() + (saved.isActive() ? " activo" : " desactivado"));
+        return userResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -151,7 +172,9 @@ public class HospitalService {
         Patient patient = new Patient();
         applyPatient(patient, request);
         patient.setStatus(PatientStatus.ACTIVO);
-        return patientResponse(patients.save(patient));
+        Patient saved = patients.save(patient);
+        audit("ALTA", "Paciente", saved.getId(), patientLabel(saved));
+        return patientResponse(saved);
     }
 
     @Transactional
@@ -164,22 +187,27 @@ public class HospitalService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un paciente con ese documento");
                 });
         applyPatient(patient, request);
-        return patientResponse(patients.save(patient));
+        Patient saved = patients.save(patient);
+        audit("MODIFICACION", "Paciente", saved.getId(), patientLabel(saved));
+        return patientResponse(saved);
     }
 
     @Transactional
     public PatientResponse changePatientStatus(Long id, PatientStatusRequest request) {
         Patient patient = loadPatient(id);
         patient.setStatus(request.status());
-        return patientResponse(patients.save(patient));
+        Patient saved = patients.save(patient);
+        String action = saved.getStatus() == PatientStatus.INACTIVO ? "BAJA" : "ALTA";
+        audit(action, "Paciente", saved.getId(), patientLabel(saved));
+        return patientResponse(saved);
     }
 
     @Transactional
     public void deletePatient(Long id) {
-        if (!patients.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Paciente no encontrado");
-        }
-        patients.deleteById(id);
+        Patient patient = loadPatient(id);
+        String label = patientLabel(patient);
+        patients.delete(patient);
+        audit("ELIMINACION", "Paciente", id, label);
     }
 
     @Transactional(readOnly = true)
@@ -194,7 +222,9 @@ public class HospitalService {
         }
         Doctor doctor = new Doctor();
         applyDoctor(doctor, request, true);
-        return doctorResponse(doctors.save(doctor));
+        Doctor saved = doctors.save(doctor);
+        audit("ALTA", "Médico", saved.getId(), saved.getFullName());
+        return doctorResponse(saved);
     }
 
     @Transactional
@@ -207,18 +237,65 @@ public class HospitalService {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe un médico con esa matrícula");
                 });
         applyDoctor(doctor, request, doctor.isActive());
-        return doctorResponse(doctors.save(doctor));
+        Doctor saved = doctors.save(doctor);
+        audit("MODIFICACION", "Médico", saved.getId(), saved.getFullName());
+        return doctorResponse(saved);
     }
 
     @Transactional
     public void deleteDoctor(Long id) {
-        if (!doctors.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Médico no encontrado");
-        }
+        Doctor doctor = loadDoctor(id);
         if (appointments.countByDoctorId(id) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El médico tiene citas asociadas. Cancelalas antes de eliminarlo");
         }
-        doctors.deleteById(id);
+        String name = doctor.getFullName();
+        doctors.delete(doctor);
+        audit("ELIMINACION", "Médico", id, name);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SpecialtyResponse> specialties() {
+        return specialties.findAllByOrderByNameAsc().stream().map(this::specialtyResponse).toList();
+    }
+
+    @Transactional
+    public SpecialtyResponse createSpecialty(SpecialtyRequest request) {
+        String name = request.name().trim();
+        ensureSpecialtyName(name, null);
+        Specialty specialty = new Specialty();
+        specialty.setName(name);
+        specialty.setActive(request.active() == null || request.active());
+        Specialty saved = specialties.save(specialty);
+        audit("ALTA", "Especialidad", saved.getId(), saved.getName());
+        return specialtyResponse(saved);
+    }
+
+    @Transactional
+    public SpecialtyResponse updateSpecialty(Long id, SpecialtyRequest request) {
+        Specialty specialty = loadSpecialty(id);
+        String name = request.name().trim();
+        ensureSpecialtyName(name, id);
+        specialty.setName(name);
+        specialty.setActive(request.active() == null ? specialty.isActive() : request.active());
+        Specialty saved = specialties.save(specialty);
+        audit("MODIFICACION", "Especialidad", saved.getId(), saved.getName());
+        return specialtyResponse(saved);
+    }
+
+    @Transactional
+    public void deleteSpecialty(Long id) {
+        Specialty specialty = loadSpecialty(id);
+        if (doctors.countBySpecialtyId(id) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hay médicos con esta especialidad");
+        }
+        String name = specialty.getName();
+        specialties.delete(specialty);
+        audit("ELIMINACION", "Especialidad", id, name);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditResponse> audit() {
+        return auditEvents.findAllByOrderByOccurredAtDescIdDesc().stream().map(this::auditResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -230,22 +307,26 @@ public class HospitalService {
     public AppointmentResponse createAppointment(AppointmentRequest request) {
         Appointment appointment = new Appointment();
         applyAppointment(appointment, request, AppointmentStatus.PROGRAMADA);
-        return appointmentResponse(appointments.save(appointment));
+        Appointment saved = appointments.save(appointment);
+        audit("ALTA", "Cita", saved.getId(), appointmentLabel(saved));
+        return appointmentResponse(saved);
     }
 
     @Transactional
     public AppointmentResponse updateAppointment(Long id, AppointmentRequest request) {
         Appointment appointment = loadAppointment(id);
         applyAppointment(appointment, request, appointment.getStatus());
-        return appointmentResponse(appointments.save(appointment));
+        Appointment saved = appointments.save(appointment);
+        audit("MODIFICACION", "Cita", saved.getId(), appointmentLabel(saved));
+        return appointmentResponse(saved);
     }
 
     @Transactional
     public void deleteAppointment(Long id) {
-        if (!appointments.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cita no encontrada");
-        }
-        appointments.deleteById(id);
+        Appointment appointment = loadAppointment(id);
+        String label = appointmentLabel(appointment);
+        appointments.delete(appointment);
+        audit("ELIMINACION", "Cita", id, label);
     }
 
     @Transactional(readOnly = true)
@@ -260,15 +341,18 @@ public class HospitalService {
         review.setReviewer(currentUser());
         review.setScore(request.score());
         review.setFinding(request.finding().trim());
-        return qualityResponse(reviews.save(review));
+        QualityReview saved = reviews.save(review);
+        audit("ALTA", "Calidad", saved.getId(), patientLabel(saved.getPatient()) + ", puntaje " + saved.getScore());
+        return qualityResponse(saved);
     }
 
     @Transactional
     public void deleteReview(Long id) {
-        if (!reviews.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisión no encontrada");
-        }
-        reviews.deleteById(id);
+        QualityReview review = reviews.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Revisión no encontrada"));
+        String label = patientLabel(review.getPatient());
+        reviews.delete(review);
+        audit("ELIMINACION", "Calidad", id, label);
     }
 
     @Transactional(readOnly = true)
@@ -310,7 +394,7 @@ public class HospitalService {
 
     private void applyDoctor(Doctor doctor, DoctorRequest request, boolean currentActive) {
         doctor.setFullName(request.fullName().trim());
-        doctor.setSpecialty(request.specialty().trim());
+        doctor.setSpecialty(resolveSpecialty(request.specialtyId(), doctor.getSpecialty()));
         doctor.setLicenseNumber(request.licenseNumber().trim());
         doctor.setPhone(request.phone().trim());
         doctor.setActive(request.active() == null ? currentActive : request.active());
@@ -340,6 +424,40 @@ public class HospitalService {
     private Doctor loadDoctor(Long id) {
         return doctors.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Médico no encontrado"));
+    }
+
+    private Specialty loadSpecialty(Long id) {
+        return specialties.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Especialidad no encontrada"));
+    }
+
+    private Specialty resolveSpecialty(Long id, Specialty current) {
+        Specialty specialty = loadSpecialty(id);
+        boolean same = current != null && current.getId().equals(specialty.getId());
+        if (!specialty.isActive() && !same) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La especialidad no está activa");
+        }
+        return specialty;
+    }
+
+    private void ensureSpecialtyName(String name, Long currentId) {
+        specialties.findByNameIgnoreCase(name)
+                .filter(found -> currentId == null || !found.getId().equals(currentId))
+                .ifPresent(found -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe esa especialidad");
+                });
+    }
+
+    private void audit(String action, String entityName, Long entityId, String detail) {
+        auditRecorder.record(currentUser().getFullName(), action, entityName, entityId, detail);
+    }
+
+    private String patientLabel(Patient patient) {
+        return patient.getFirstName() + " " + patient.getLastName();
+    }
+
+    private String appointmentLabel(Appointment appointment) {
+        return patientLabel(appointment.getPatient()) + " con " + appointment.getDoctor().getFullName();
     }
 
     private Appointment loadAppointment(Long id) {
@@ -380,7 +498,16 @@ public class HospitalService {
     }
 
     private DoctorResponse doctorResponse(Doctor doctor) {
-        return new DoctorResponse(doctor.getId(), doctor.getFullName(), doctor.getSpecialty(), doctor.getLicenseNumber(), doctor.getPhone(), doctor.isActive());
+        Specialty specialty = doctor.getSpecialty();
+        return new DoctorResponse(doctor.getId(), doctor.getFullName(), specialty.getId(), specialty.getName(), doctor.getLicenseNumber(), doctor.getPhone(), doctor.isActive());
+    }
+
+    private SpecialtyResponse specialtyResponse(Specialty specialty) {
+        return new SpecialtyResponse(specialty.getId(), specialty.getName(), specialty.isActive());
+    }
+
+    private AuditResponse auditResponse(AuditEvent event) {
+        return new AuditResponse(event.getId(), event.getOccurredAt(), event.getActorName(), event.getAction(), event.getEntityName(), event.getEntityId(), event.getDetail());
     }
 
     private AppointmentResponse appointmentResponse(Appointment appointment) {
@@ -392,7 +519,7 @@ public class HospitalService {
                 patient.getFirstName() + " " + patient.getLastName(),
                 doctor.getId(),
                 doctor.getFullName(),
-                doctor.getSpecialty(),
+                doctor.getSpecialty().getName(),
                 appointment.getScheduledAt(),
                 appointment.getReason(),
                 appointment.getStatus()

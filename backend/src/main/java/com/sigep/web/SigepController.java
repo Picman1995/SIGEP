@@ -2,6 +2,7 @@ package com.sigep.web;
 
 import com.sigep.dto.ApiDtos.AppointmentRequest;
 import com.sigep.dto.ApiDtos.AppointmentResponse;
+import com.sigep.dto.ApiDtos.AuditResponse;
 import com.sigep.dto.ApiDtos.AuthResponse;
 import com.sigep.dto.ApiDtos.DashboardResponse;
 import com.sigep.dto.ApiDtos.DoctorRequest;
@@ -13,6 +14,8 @@ import com.sigep.dto.ApiDtos.PatientStatusRequest;
 import com.sigep.dto.ApiDtos.QualityRequest;
 import com.sigep.dto.ApiDtos.QualityResponse;
 import com.sigep.dto.ApiDtos.RegisterRequest;
+import com.sigep.dto.ApiDtos.SpecialtyRequest;
+import com.sigep.dto.ApiDtos.SpecialtyResponse;
 import com.sigep.dto.ApiDtos.UserResponse;
 import com.sigep.dto.ApiDtos.UserUpdateRequest;
 import com.sigep.service.HospitalService;
@@ -132,6 +135,37 @@ public class SigepController {
     ResponseEntity<Void> deleteDoctor(@PathVariable Long id) {
         hospital.deleteDoctor(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/specialties")
+    @PreAuthorize("hasRole('ADMIN')")
+    List<SpecialtyResponse> specialties() {
+        return hospital.specialties();
+    }
+
+    @PostMapping("/specialties")
+    @PreAuthorize("hasRole('ADMIN')")
+    ResponseEntity<SpecialtyResponse> createSpecialty(@Valid @RequestBody SpecialtyRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(hospital.createSpecialty(request));
+    }
+
+    @PutMapping("/specialties/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    SpecialtyResponse updateSpecialty(@PathVariable Long id, @Valid @RequestBody SpecialtyRequest request) {
+        return hospital.updateSpecialty(id, request);
+    }
+
+    @DeleteMapping("/specialties/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    ResponseEntity<Void> deleteSpecialty(@PathVariable Long id) {
+        hospital.deleteSpecialty(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/audit")
+    @PreAuthorize("hasRole('ADMIN')")
+    List<AuditResponse> audit() {
+        return hospital.audit();
     }
 
     @GetMapping("/appointments")

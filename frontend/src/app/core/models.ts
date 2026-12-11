@@ -49,10 +49,27 @@ export interface PatientPayload {
 export interface Doctor {
   id: number;
   fullName: string;
+  specialtyId: number;
   specialty: string;
   licenseNumber: string;
   phone: string;
   active: boolean;
+}
+
+export interface Specialty {
+  id: number;
+  name: string;
+  active: boolean;
+}
+
+export interface AuditEvent {
+  id: number;
+  occurredAt: string;
+  actorName: string;
+  action: string;
+  entityName: string;
+  entityId: number | null;
+  detail: string;
 }
 
 export interface Appointment {
@@ -96,6 +113,15 @@ export function roleLabel(role: Role): string {
 
 export function patientStatusLabel(status: PatientStatus): string {
   return status === 'ACTIVO' ? 'Activo' : 'De baja';
+}
+
+export function auditActionLabel(action: string): string {
+  if (action === 'ALTA') return 'Alta';
+  if (action === 'MODIFICACION') return 'Modificación';
+  if (action === 'BAJA') return 'Baja';
+  if (action === 'ELIMINACION') return 'Eliminación';
+  if (action === 'INGRESO') return 'Ingreso';
+  return action;
 }
 
 export function appointmentStatusLabel(status: AppointmentStatus): string {

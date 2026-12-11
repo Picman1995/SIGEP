@@ -86,8 +86,7 @@ public final class ApiDtos {
     public record DoctorRequest(
             @NotBlank(message = "El nombre es obligatorio")
             @Size(max = 120, message = "El nombre admite hasta 120 caracteres") String fullName,
-            @NotBlank(message = "La especialidad es obligatoria")
-            @Size(max = 80, message = "La especialidad admite hasta 80 caracteres") String specialty,
+            @NotNull(message = "Elegí una especialidad") Long specialtyId,
             @NotBlank(message = "La matrícula es obligatoria")
             @Size(max = 40, message = "La matrícula admite hasta 40 caracteres") String licenseNumber,
             @NotBlank(message = "El teléfono es obligatorio")
@@ -96,7 +95,28 @@ public final class ApiDtos {
     ) {
     }
 
-    public record DoctorResponse(Long id, String fullName, String specialty, String licenseNumber, String phone, boolean active) {
+    public record DoctorResponse(Long id, String fullName, Long specialtyId, String specialty, String licenseNumber, String phone, boolean active) {
+    }
+
+    public record SpecialtyRequest(
+            @NotBlank(message = "El nombre es obligatorio")
+            @Size(max = 80, message = "El nombre admite hasta 80 caracteres") String name,
+            Boolean active
+    ) {
+    }
+
+    public record SpecialtyResponse(Long id, String name, boolean active) {
+    }
+
+    public record AuditResponse(
+            Long id,
+            LocalDateTime occurredAt,
+            String actorName,
+            String action,
+            String entityName,
+            Long entityId,
+            String detail
+    ) {
     }
 
     public record AppointmentRequest(

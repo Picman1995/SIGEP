@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Appointment, AppointmentStatus, Dashboard, Doctor, Patient, PatientPayload, PatientStatus, QualityReview, Role, UserRow } from './models';
+import { Appointment, AppointmentStatus, AuditEvent, Dashboard, Doctor, Patient, PatientPayload, PatientStatus, QualityReview, Role, Specialty, UserRow } from './models';
 
 const API = 'http://localhost:8080/api';
 
@@ -38,11 +38,11 @@ export class ApiService {
     return this.http.get<Doctor[]>(`${API}/doctors`);
   }
 
-  createDoctor(body: Omit<Doctor, 'id'>): Observable<Doctor> {
+  createDoctor(body: { fullName: string; specialtyId: number; licenseNumber: string; phone: string; active: boolean }): Observable<Doctor> {
     return this.http.post<Doctor>(`${API}/doctors`, body);
   }
 
-  updateDoctor(id: number, body: Omit<Doctor, 'id'>): Observable<Doctor> {
+  updateDoctor(id: number, body: { fullName: string; specialtyId: number; licenseNumber: string; phone: string; active: boolean }): Observable<Doctor> {
     return this.http.put<Doctor>(`${API}/doctors/${id}`, body);
   }
 
@@ -84,5 +84,25 @@ export class ApiService {
 
   updateUser(id: number, body: { role: Role; active: boolean }): Observable<UserRow> {
     return this.http.patch<UserRow>(`${API}/users/${id}`, body);
+  }
+
+  specialties(): Observable<Specialty[]> {
+    return this.http.get<Specialty[]>(`${API}/specialties`);
+  }
+
+  createSpecialty(body: { name: string; active: boolean }): Observable<Specialty> {
+    return this.http.post<Specialty>(`${API}/specialties`, body);
+  }
+
+  updateSpecialty(id: number, body: { name: string; active: boolean }): Observable<Specialty> {
+    return this.http.put<Specialty>(`${API}/specialties/${id}`, body);
+  }
+
+  deleteSpecialty(id: number): Observable<void> {
+    return this.http.delete<void>(`${API}/specialties/${id}`);
+  }
+
+  audit(): Observable<AuditEvent[]> {
+    return this.http.get<AuditEvent[]>(`${API}/audit`);
   }
 }

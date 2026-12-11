@@ -21,12 +21,16 @@ import { ToastService } from '../core/toast.service';
           <a routerLink="/app" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Inicio</a>
           <a routerLink="/app/pacientes" routerLinkActive="active">Pacientes</a>
           <a routerLink="/app/medicos" routerLinkActive="active">Médicos</a>
+          @if (auth.hasRole('ADMIN')) {
+            <a routerLink="/app/especialidades" routerLinkActive="active">Especialidades</a>
+          }
           <a routerLink="/app/citas" routerLinkActive="active">Citas</a>
           @if (auth.hasRole('ADMIN', 'QUALITY')) {
             <a routerLink="/app/calidad" routerLinkActive="active">Calidad</a>
           }
           @if (auth.hasRole('ADMIN')) {
             <a routerLink="/app/usuarios" routerLinkActive="active">Usuarios</a>
+            <a routerLink="/app/auditoria" routerLinkActive="active">Auditoría</a>
           }
         </nav>
         <div class="side-foot">
